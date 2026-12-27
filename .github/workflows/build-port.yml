@@ -3,7 +3,7 @@ name: Build lara-f2 iPhone15,4 24B119 IPA
 on:
   workflow_dispatch:
   push:
-    branches: [ port-iphone15,4-24b119 ]
+    branches: [ "port-iphone15,4-24b119" ]
 
 jobs:
   build:
