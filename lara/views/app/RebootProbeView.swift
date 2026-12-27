@@ -1,5 +1,6 @@
 import SwiftUI
 import Darwin
+import Foundation
 
 final class RebootProbeModel: ObservableObject {
     let mgr = laramgr.shared
@@ -149,7 +150,7 @@ struct RebootProbeView: View {
                     }
                 }
 
-                Section("2. launchd RemoteCall — getpid() only") {
+                Section {
                     Button("Init RemoteCall on launchd + getpid()") {
                         model.runLaunchdTest()
                     }
@@ -174,8 +175,9 @@ struct RebootProbeView: View {
                         model.cleanupAll()
                     }
                     .disabled(!(model.mgr.dsready || model.mgr.rcready || model.mgr.dsrunning || model.mgr.rcrunning))
-                }
-                .footer: {
+                } header: {
+                    Text("2. launchd RemoteCall — getpid() only")
+                } footer: {
                     Text("Это read-only тест RemoteCall: вызывается только getpid() (ожидается 1). Никаких reboot-вызовов. Если RemoteCall на launchd сломается — телефон может уйти в панику/перезагрузку.")
                 }
 
