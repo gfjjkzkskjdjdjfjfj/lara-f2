@@ -34,6 +34,7 @@ final class GravitationPortModel: ObservableObject {
     private var lastMotionSummaryTime: TimeInterval = 0
     private var restoreGeneration = 0
     private var lastErrorText = ""
+    private var appIsActive = true
 
     private static func sysctlString(_ name: String) -> String {
         var size: size_t = 0
@@ -45,6 +46,10 @@ final class GravitationPortModel: ObservableObject {
 
     var targetLine: String {
         "\(Self.sysctlString("hw.machine")) / \(Self.sysctlString("kern.osversion"))"
+    }
+
+    func updateScenePhase(_ phase: ScenePhase) {
+        appIsActive = (phase == .active)
     }
 
     private func presentAlert(title: String, message: String) {
@@ -115,7 +120,7 @@ final class GravitationPortModel: ObservableObject {
         }
         keepaliveOn = kaenabled
         if motion.isDeviceMotionAvailable {
-            motion.deviceMotionUpdateInterval = 1.0 / 30.0
+            motion.deviceMotionUpdateInterval = 1.0 / 60.0
             motion.startDeviceMotionUpdates()
         }
         startedAt = Date().timeIntervalSinceReferenceDate
@@ -160,7 +165,7 @@ final class GravitationPortModel: ObservableObject {
 
     private func startTimer() {
         let t = DispatchSource.makeTimerSource(queue: portQueue)
-        t.schedule(deadline: .now() + 0.05, repeating: 0.04)
+        t.schedule(deadline: .now() + 0.02, repeating: 0.016)
         t.setEventHandler { [weak self] in
             self?.motionTick()
         }
@@ -192,15 +197,17 @@ final class GravitationPortModel: ObservableObject {
         }
 
         // Shake detection: first shake starts gravity, second shake starts smooth restore.
-        if now - startedAt > 0.7 && now - lastShakeTime > 1.1 && mag > 1.7 {
+        // Ignore shakes while our own app is foreground; engine also verifies
+        // SpringBoard is on the same home-screen page and no other app is open.
+        if !appIsActive && now - startedAt > 0.7 && now - lastShakeTime > 1.1 && mag > 1.7 {
             lastShakeTime = now
-            toggleGravityLocked(engine: eng, gx: Double(g.x), gy: Double(g.y))
+            toggleGravityLocked(engine: eng, gx: Double(g.x), gy: Double(g.y), strict: true)
             return
         }
 
         if eng.active && !eng.restoring {
             let gx = Double(g.x), gy = Double(g.y)
-            if fabs(gx - lastGravitySentX) > 0.02 || fabs(gy - lastGravitySentY) > 0.02 {
+            if fabs(gx - lastGravitySentX) > 0.01 || fabs(gy - lastGravitySentY) > 0.01 {
                 lastGravitySentX = gx
                 lastGravitySentY = gy
                 eng.updateGravityX(gx, gravityY: gy)
@@ -208,8 +215,20 @@ final class GravitationPortModel: ObservableObject {
         }
     }
 
-    private func toggleGravityLocked(engine eng: GravitationPortEngine, gx: Double, gy: Double) {
+    private func toggleGravityLocked(engine eng: GravitationPortEngine, gx: Double, gy: Double, strict: Bool) {
         if eng.restoring {
+            return
+        }
+        if let reason = eng.checkContext(strict: strict) {
+            let msg = reason.isEmpty ? "Context changed" : reason
+            if msg != lastErrorText {
+                lastErrorText = msg
+                print("[gravitation-port] toggle blocked: \(msg)")
+                self.mgr.logmsg("[gravitation-port] toggle blocked: \(msg)")
+                DispatchQueue.main.async {
+                    self.status = "Пропущено: \(msg)"
+                }
+            }
             return
         }
         if eng.active {
@@ -238,7 +257,7 @@ final class GravitationPortModel: ObservableObject {
                 }
             }
         } else {
-            if let err = eng.startGravity(withGravityX: gx, gravityY: gy) {
+            if let err = eng.startGravity(withGravityX: gx, gravityY: gy, strict: strict) {
                 let msg = err.isEmpty ? "unknown error" : err
                 if msg != lastErrorText {
                     lastErrorText = msg
@@ -266,7 +285,7 @@ final class GravitationPortModel: ObservableObject {
             let dm = self.motion.deviceMotion
             let gx = Double(dm?.gravity.x ?? 0.0)
             let gy = Double(dm?.gravity.y ?? -1.0)
-            self.toggleGravityLocked(engine: eng, gx: gx, gy: gy)
+            self.toggleGravityLocked(engine: eng, gx: gx, gy: gy, strict: false)
         }
     }
 
@@ -316,6 +335,7 @@ final class GravitationPortModel: ObservableObject {
 struct GravitationPortView: View {
     @StateObject private var model = GravitationPortModel()
     @ObservedObject private var logger = globallogger
+    @Environment(\.scenePhase) private var scenePhase
 
     private var logText: String {
         let lines = logger.logs.suffix(160)
@@ -424,6 +444,9 @@ struct GravitationPortView: View {
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 model.prepareIfNeeded()
+            }
+            .onChange(of: scenePhase) { phase in
+                model.updateScenePhase(phase)
             }
         }
     }
