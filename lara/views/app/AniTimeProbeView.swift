@@ -188,9 +188,9 @@ final class AniTimeProbeModel: ObservableObject {
         var locked: Int32 = 0
         var pass: Int32 = 0
         let ret = AniTimeProbeLockStatus(&locked, &pass)
-        let lockedNow = locked != 0
+        let lockedNow = (locked != 0 || ret == 1)
         DispatchQueue.main.async {
-            self.lockSummary = "lockStatus: locked=\(locked) passcode=\(pass) (ret=\(ret))"
+            self.lockSummary = "lockStatus: locked=\(locked) passcode=\(pass) ret=\(ret) effective=\(lockedNow ? 1 : 0)"
         }
         guard lockedNow, !lockDumpDone else { return }
         lockDumpDone = true
