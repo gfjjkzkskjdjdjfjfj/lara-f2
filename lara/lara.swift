@@ -16,3 +16,5 @@ struct RebootProbeApp: App {
         }
     }
 }
+
+extension String: @retroactive Error {}

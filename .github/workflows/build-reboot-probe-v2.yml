@@ -7,11 +7,7 @@ on:
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, macos-15-intel, macos-26]
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -64,5 +60,5 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: RebootProbe-IPA-${{ matrix.os }}
+          name: RebootProbe-IPA
           path: build/RebootProbe.ipa

@@ -1,6 +1,7 @@
 import SwiftUI
 import Darwin
 import Foundation
+import Combine
 
 final class RebootProbeModel: ObservableObject {
     let mgr = laramgr.shared
@@ -196,7 +197,7 @@ struct RebootProbeView: View {
             .onAppear {
                 model.prepareIfNeeded()
             }
-            .onChange(of: scenePhase) { _, phase in
+            .onChange(of: scenePhase) { phase in
                 if phase != .active && (model.mgr.dsready || model.mgr.rcready || model.mgr.dsrunning || model.mgr.rcrunning) {
                     model.cleanupAll()
                 }
