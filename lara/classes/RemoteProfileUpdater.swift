@@ -3,12 +3,14 @@
 //  lara
 //
 //  Profile-only signed offsets distribution:
-//  - offsets come ONLY from https://lara-f2.pages.dev/v1/profile/<machine>/<build>.json
+//  - offsets come from a signed profile fetched from
+//    https://lara-f2.pages.dev/v1/profile/<machine>/<build>.json or from
+//    the signed profile bundled with this port for iPhone15,4 / 24B119
 //  - Ed25519 signature verified with the embedded key (CryptoKit)
-//  - cache in Library/Caches/offsets_profiles; startup uses valid cache or
-//    synchronously fetches from the Worker; later launches refresh with ETag
-//  - no bundled profiles, no hardcoded/fallback offsets; invalid/unsigned
-//    profiles are rejected and never overwrite the cache
+//  - cache in Library/Caches/offsets_profiles; startup uses valid cache,
+//    seeds it from the bundled signed profile, or synchronously fetches from
+//    the Worker; later launches refresh with ETag
+//  - invalid/unsigned profiles are rejected and never overwrite the cache
 //
 
 import Foundation
@@ -272,12 +274,60 @@ final class RemoteProfileUpdater {
         return (false, "no-profile:\(lastErr)")
     }
 
+    private func bundledProfileURLs(machine: String, build: String) -> [URL] {
+        var urls: [URL] = []
+        let names = ["\(machine)-\(build).signed",
+                     "\(machine.lowercased())-\(build.lowercased()).signed"]
+        for name in names {
+            if let u = Bundle.main.url(forResource: name, withExtension: "json") {
+                urls.append(u)
+            }
+            if let u = Bundle.main.url(forResource: name, withExtension: "json",
+                                       subdirectory: "offsets_profiles") {
+                urls.append(u)
+            }
+        }
+        return urls
+    }
+
+    private func seedCacheFromBundledProfile(machine: String, build: String) -> Bool {
+        let paths = cachePaths(machine: machine, build: build)
+        for url in bundledProfileURLs(machine: machine, build: build) {
+            guard let body = try? Data(contentsOf: url), !body.isEmpty else { continue }
+            let (ok, err) = verifySigned(body, machine: machine, build: build, apply: false)
+            print("[remote] bundled profile \(url.lastPathComponent) bytes=\(body.count) verify=\(ok ? 1 : 0) err=\(err)")
+            fflush(stdout)
+            if !ok { continue }
+            do {
+                try FileManager.default.createDirectory(at: paths.profile.deletingLastPathComponent(),
+                                                        withIntermediateDirectories: true)
+                try body.write(to: paths.profile, options: .atomic)
+                try "".write(to: paths.etag, atomically: true, encoding: .utf8)
+                try "bundled".write(to: paths.source, atomically: true, encoding: .utf8)
+            } catch {
+                print("[remote] bundled cache write failed: \(error.localizedDescription)")
+                fflush(stdout)
+                continue
+            }
+            let (cok, cerr) = verifyCached(machine: machine, build: build)
+            print("[remote] bundled profile cache_verify=\(cok ? 1 : 0) err=\(cerr)")
+            fflush(stdout)
+            if cok { return true }
+        }
+        return false
+    }
+
     func ensureProfileForStartup() -> Bool {
         clearCacheIfRequested()
         let (machine, build, _) = currentIdentity()
         let (cok, cerr) = verifyCached(machine: machine, build: build)
         if cok {
             print("[remote] startup cache valid machine=\(machine) build=\(build)")
+            fflush(stdout)
+            return true
+        }
+        if seedCacheFromBundledProfile(machine: machine, build: build) {
+            print("[remote] startup bundled profile valid machine=\(machine) build=\(build)")
             fflush(stdout)
             return true
         }

@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>lara-f2</string>
+	<string>lara-f2 (24B119)</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
