@@ -114,10 +114,15 @@ struct DecryptView: View {
             var results: [DecryptApp] = []
             let bundleFolder = "/private/var/containers/Bundle/Application"
 
-            guard let bundles = try? FileManager.default.contentsOfDirectory(atPath: bundleFolder) else {
+            let bundles: [String]
+            do {
+                bundles = try FileManager.default.contentsOfDirectory(atPath: bundleFolder)
+            } catch {
+                laramgr.shared.logmsg("(decrypt) list \(bundleFolder) failed: \(error.localizedDescription)")
                 DispatchQueue.main.async { apps.removeAll() }
                 return
             }
+            laramgr.shared.logmsg("(decrypt) scanning \(bundleFolder): \(bundles.count) container(s)")
 
             for bundle in bundles {
                 let appPath = bundleFolder + "/" + bundle
@@ -163,6 +168,7 @@ struct DecryptView: View {
             }
 
             results.sort { $0.name.lowercased() < $1.name.lowercased() }
+            laramgr.shared.logmsg("(decrypt) found \(results.count) installed app(s)")
             DispatchQueue.main.async { apps = results }
         }
     }
@@ -255,7 +261,7 @@ struct DecryptView: View {
         let payloadAppPath = payloadDir + "/" + appName
         let ipaPath = documentspath + "/Decrypted/" + ipaName
 
-        laramgr.shared.logmsg("(decrypt) decrypting \(app.bundleID)...")
+        laramgr.shared.logmsg("(decrypt) decrypting \(app.bundleID) pid=\(pid) exec=\(app.executable)...")
 
         DispatchQueue.global(qos: .userInitiated).async {
             let fm = FileManager.default
