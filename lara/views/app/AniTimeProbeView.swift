@@ -203,8 +203,10 @@ final class AniTimeProbeModel: ObservableObject {
         }
         DispatchQueue.main.async {
             self.probeBusy = true
-            self.probeStatus = "Экран заблокирован — снимаю read-only дамп SpringBoard..."
+            self.probeStatus = "Экран заблокирован — жду 2.5с и снимаю read-only дамп SpringBoard..."
         }
+        // Give SpringBoard a moment to bring up the lock screen hierarchy.
+        Thread.sleep(forTimeInterval: 2.5)
         let result = AniTimeProbeDump(proc)
         self.writeDump(result, to: "anitime_probe_locked.log")
         DispatchQueue.main.async {
