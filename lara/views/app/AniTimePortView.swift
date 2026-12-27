@@ -206,7 +206,7 @@ final class AniTimePortModel: ObservableObject {
                 self.lastReportedLocked = lockedNow
                 DispatchQueue.main.async {
                     self.updateLockSummary()
-                    self.status = lockedNow ? "Экран заблокирован — AniTime работает." : "Экран разблокирован — AniTime ждёт блокировки."
+                    self.status = lockedNow ? "Экран заблокирован — AniTime работает." : "AniTime успешно активирован!"
                 }
             }
         }
