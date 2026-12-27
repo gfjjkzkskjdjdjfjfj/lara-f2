@@ -192,7 +192,7 @@ final class AniTimePortModel: ObservableObject {
             let ret = AniTimeProbeLockStatus(&locked, &pass)
             let lockedNow = (locked != 0 || ret == 1)
             let ts = Self.timeString(format: formatString)
-            if let errMsg = engine.updateLocked(lockedNow, timeString: ts) {
+            if let errMsg = engine.updateLocked(lockedNow, time: ts) {
                 let msg = errMsg.isEmpty ? "unknown error" : errMsg
                 if msg != self.lastErrorText {
                     self.lastErrorText = msg
@@ -273,135 +273,16 @@ struct AniTimePortView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Target") {
-                    Text(model.targetLine)
-                        .font(.system(.body, design: .monospaced))
-                    Text("Profile: \(model.prepared ? "ready" : "not ready")")
-                        .font(.footnote)
-                        .foregroundColor(model.prepared ? .green : .orange)
-                    Text(model.lockSummary)
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                    Text("Keepalive audio: \(model.keepaliveOn ? "ON" : "OFF")")
-                        .font(.footnote)
-                        .foregroundColor(model.keepaliveOn ? .green : .secondary)
-                }
-
-                Section("1. Exploit / RemoteCall") {
-                    Button("Init KRW") {
-                        model.initKRW()
-                    }
-                    .disabled(model.mgr.dsrunning || model.mgr.dsready || model.busy)
-                    if model.mgr.dsrunning {
-                        HStack {
-                            ProgressView()
-                            Text(model.mgr.dsstatus.isEmpty ? "Running..." : model.mgr.dsstatus)
-                                .font(.footnote)
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                    if model.mgr.dsready {
-                        Text(String(format: "KRW ready. base=0x%llx slide=0x%llx", model.mgr.kernbase, model.mgr.kernslide))
-                            .font(.caption)
-                            .foregroundColor(.green)
-                    } else if model.mgr.dsfailed {
-                        Text(model.mgr.dsstatus.isEmpty ? "KRW failed" : model.mgr.dsstatus)
-                            .font(.caption)
-                            .foregroundColor(.red)
-                    }
-
-                    Button {
-                        model.initRemoteCall()
-                    } label: {
-                        HStack(spacing: 8) {
-                            if model.rcBusy { ProgressView() }
-                            Text("Init RemoteCall on SpringBoard")
-                        }
-                    }
-                    .disabled(!model.mgr.dsready || model.rcBusy || model.mgr.rcready || model.mgr.rcrunning || model.isStarted || model.busy)
-                    Text(model.rcStatus)
-                        .font(.footnote)
-                        .foregroundColor(model.rcReady ? .green : .secondary)
-                        .textSelection(.enabled)
-                    Button("Destroy / Cleanup", role: .destructive) {
-                        model.cleanupAll()
-                    }
-                    .disabled(!(model.mgr.dsready || model.mgr.rcready || model.mgr.dsrunning || model.mgr.rcrunning) || model.rcBusy || model.isStarted || model.busy)
-                }
-
-                Section("2. Settings") {
-                    Picker("Style", selection: $model.style) {
-                        Text("Animated").tag("animated")
-                        Text("Static").tag("static")
-                    }
-                    .pickerStyle(.segmented)
-                    Picker("Clock Size", selection: $model.clockSize) {
-                        Text("Small").tag("small")
-                        Text("Compact").tag("compact")
-                        Text("Normal").tag("normal")
-                    }
-                    .pickerStyle(.segmented)
-                    Picker("Digit Spacing", selection: $model.spacing) {
-                        Text("Very Tight").tag("veryTight")
-                        Text("Tight").tag("tight")
-                        Text("Normal").tag("normal")
-                        Text("Wide").tag("wide")
-                    }
-                    Picker("Time Format", selection: $model.timeFormat) {
-                        Text("System").tag(0)
-                        Text("12-hour").tag(1)
-                        Text("24-hour").tag(2)
-                    }
-                    Toggle("Show seconds", isOn: $model.showSeconds)
-                    Toggle("Hide date", isOn: $model.hideDate)
-                }
-                .disabled(model.isStarted || model.busy)
-
-                Section("3. AniTime") {
-                    Button {
-                        model.start()
-                    } label: {
-                        HStack(spacing: 8) {
-                            if model.busy { ProgressView() }
-                            Text("Start AniTime")
-                        }
-                    }
-                    .disabled(!model.mgr.dsready || !model.rcReady || model.busy || model.isStarted)
-                    Button(role: .destructive) {
-                        model.stop()
-                    } label: {
-                        Label("Stop AniTime", systemImage: "stop.circle")
-                    }
-                    .disabled(!model.isStarted || model.busy)
-                    Text(model.status)
-                        .font(.footnote)
-                        .foregroundColor(model.isStarted ? .green : .secondary)
-                        .textSelection(.enabled)
-                } header: {
-                    Text("3. AniTime Control")
-                } footer: {
-                    Text("Порядок: Init KRW → Init RemoteCall on SpringBoard → Start AniTime → заблокируй экран. Пока AniTime запущен, приложение должно оставаться в фоне (silent audio keepalive включается автоматически). Не закрывай приложение принудительно — сначала нажми Stop AniTime. После перезагрузки устройства запуск нужно повторить заново. Настройки меняются через Stop → изменить → Start.")
-                }
-
-                Section("Important") {
-                    Text("Это персональный порт AniTime через lara-f2 RemoteCall. Он не является джейлбрейк-твиком и не сохраняется после перезагрузки/убийства приложения. Не распространяй сборку: исходники и GIF-ассеты AniTime имеют ограничительную лицензию.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-
-                Section("Log") {
-                    ScrollView {
-                        Text(logText)
-                            .font(.system(size: 10, design: .monospaced))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
-                    }
-                    .frame(minHeight: 220)
-                }
+                targetSection
+                setupSection
+                settingsSection
+                controlSection
+                importantSection
+                logSection
             }
             .navigationTitle("AniTime Port")
             .navigationBarTitleDisplayMode(.inline)
-            .overlay {
+            .overlay(alignment: .center) {
                 if model.busy && !model.busyText.isEmpty {
                     ProgressView(model.busyText)
                         .padding()
@@ -433,6 +314,143 @@ struct AniTimePortView: View {
                     model.handleForeground()
                 }
             }
+        }
+    }
+
+    private var targetSection: some View {
+        Section("Target") {
+            Text(model.targetLine)
+                .font(.system(.body, design: .monospaced))
+            Text("Profile: \(model.prepared ? "ready" : "not ready")")
+                .font(.footnote)
+                .foregroundColor(model.prepared ? .green : .orange)
+            Text(model.lockSummary)
+                .font(.footnote)
+                .foregroundColor(.secondary)
+            Text("Keepalive audio: \(model.keepaliveOn ? "ON" : "OFF")")
+                .font(.footnote)
+                .foregroundColor(model.keepaliveOn ? .green : .secondary)
+        }
+    }
+
+    private var setupSection: some View {
+        Section("1. Exploit / RemoteCall") {
+            Button("Init KRW") {
+                model.initKRW()
+            }
+            .disabled(model.mgr.dsrunning || model.mgr.dsready || model.busy)
+            if model.mgr.dsrunning {
+                HStack {
+                    ProgressView()
+                    Text(model.mgr.dsstatus.isEmpty ? "Running..." : model.mgr.dsstatus)
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                }
+            }
+            if model.mgr.dsready {
+                Text(String(format: "KRW ready. base=0x%llx slide=0x%llx", model.mgr.kernbase, model.mgr.kernslide))
+                    .font(.caption)
+                    .foregroundColor(.green)
+            } else if model.mgr.dsfailed {
+                Text(model.mgr.dsstatus.isEmpty ? "KRW failed" : model.mgr.dsstatus)
+                    .font(.caption)
+                    .foregroundColor(.red)
+            }
+            Button {
+                model.initRemoteCall()
+            } label: {
+                HStack(spacing: 8) {
+                    if model.rcBusy { ProgressView() }
+                    Text("Init RemoteCall on SpringBoard")
+                }
+            }
+            .disabled(!model.mgr.dsready || model.rcBusy || model.mgr.rcready || model.mgr.rcrunning || model.isStarted || model.busy)
+            Text(model.rcStatus)
+                .font(.footnote)
+                .foregroundColor(model.rcReady ? .green : .secondary)
+                .textSelection(.enabled)
+            Button("Destroy / Cleanup", role: .destructive) {
+                model.cleanupAll()
+            }
+            .disabled(!(model.mgr.dsready || model.mgr.rcready || model.mgr.dsrunning || model.mgr.rcrunning) || model.rcBusy || model.isStarted || model.busy)
+        }
+    }
+
+    private var settingsSection: some View {
+        Section("2. Settings") {
+            Picker("Style", selection: $model.style) {
+                Text("Animated").tag("animated")
+                Text("Static").tag("static")
+            }
+            .pickerStyle(.segmented)
+            Picker("Clock Size", selection: $model.clockSize) {
+                Text("Small").tag("small")
+                Text("Compact").tag("compact")
+                Text("Normal").tag("normal")
+            }
+            .pickerStyle(.segmented)
+            Picker("Digit Spacing", selection: $model.spacing) {
+                Text("Very Tight").tag("veryTight")
+                Text("Tight").tag("tight")
+                Text("Normal").tag("normal")
+                Text("Wide").tag("wide")
+            }
+            Picker("Time Format", selection: $model.timeFormat) {
+                Text("System").tag(0)
+                Text("12-hour").tag(1)
+                Text("24-hour").tag(2)
+            }
+            Toggle("Show seconds", isOn: $model.showSeconds)
+            Toggle("Hide date", isOn: $model.hideDate)
+        }
+        .disabled(model.isStarted || model.busy)
+    }
+
+    private var controlSection: some View {
+        Section {
+            Button {
+                model.start()
+            } label: {
+                HStack(spacing: 8) {
+                    if model.busy { ProgressView() }
+                    Text("Start AniTime")
+                }
+            }
+            .disabled(!model.mgr.dsready || !model.rcReady || model.busy || model.isStarted)
+            Button(role: .destructive) {
+                model.stop()
+            } label: {
+                Label("Stop AniTime", systemImage: "stop.circle")
+            }
+            .disabled(!model.isStarted || model.busy)
+            Text(model.status)
+                .font(.footnote)
+                .foregroundColor(model.isStarted ? .green : .secondary)
+                .textSelection(.enabled)
+        } header: {
+            Text("3. AniTime Control")
+        } footer: {
+            Text("Порядок: Init KRW → Init RemoteCall on SpringBoard → Start AniTime → заблокируй экран. Пока AniTime запущен, приложение должно оставаться в фоне (silent audio keepalive включается автоматически). Не закрывай приложение принудительно — сначала нажми Stop AniTime. После перезагрузки устройства запуск нужно повторить заново. Настройки меняются через Stop → изменить → Start.")
+        }
+    }
+
+    private var importantSection: some View {
+        Section("Important") {
+            Text("Это персональный порт AniTime через lara-f2 RemoteCall. Он не является джейлбрейк-твиком и не сохраняется после перезагрузки/убийства приложения. Не распространяй сборку: исходники и GIF-ассеты AniTime имеют ограничительную лицензию.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+    }
+
+    private var logSection: some View {
+        Section("Log") {
+            ScrollView {
+                Text(logText)
+                    .font(.system(size: 10, design: .monospaced))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            }
+            .frame(minHeight: 220)
         }
     }
 }
