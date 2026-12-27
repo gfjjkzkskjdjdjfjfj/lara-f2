@@ -28,7 +28,7 @@ final class RebootProbeModel: ObservableObject {
         preparedOnce = true
         let machine = Self.sysctlString("hw.machine")
         let build = Self.sysctlString("kern.osversion")
-        print("[probe] === Reboot Probe v2 (launchd RemoteCall getpid test) ===")
+        print("[probe] === Reboot Probe v3 (launchd wake + RemoteCall getpid test) ===")
         print("[probe] target machine=\(machine) build=\(build)")
         _ = RemoteProfileUpdater.shared.ensureProfileForStartup()
         offsets_init()
@@ -45,7 +45,7 @@ final class RebootProbeModel: ObservableObject {
             return
         }
         UIApplication.shared.isIdleTimerDisabled = true
-        mgr.logmsg("=== Reboot Probe v2: Init KRW ===")
+        mgr.logmsg("=== Reboot Probe v3: Init KRW ===")
         mgr.run { success in
             UIApplication.shared.isIdleTimerDisabled = false
             print("[probe] krw init success=\(success ? 1 : 0) dsready=\(self.mgr.dsready ? 1 : 0)")
@@ -179,7 +179,7 @@ struct RebootProbeView: View {
                 } header: {
                     Text("2. launchd RemoteCall — getpid() only")
                 } footer: {
-                    Text("Это read-only тест RemoteCall: вызывается только getpid() (ожидается 1). Никаких reboot-вызовов. Если RemoteCall на launchd сломается — телефон может уйти в панику/перезагрузку.")
+                    Text("Это read-only тест RemoteCall: будим спящие потоки launchd, инициализируем RemoteCall и вызываем только getpid() (ожидается 1). Никаких reboot-вызовов. Если RemoteCall на launchd сломается — телефон может уйти в панику/перезагрузку.")
                 }
 
                 Section("Log (Documents/lara.log)") {
