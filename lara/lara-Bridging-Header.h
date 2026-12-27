@@ -24,6 +24,7 @@
 #import "screentime.h"
 #import "anitime_probe.h"
 #import "gravitation_probe.h"
+#import "gravitation_port.h"
 #import "anitime_port.h"
 
 #import <zlib.h>
