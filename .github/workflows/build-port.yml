@@ -19,9 +19,6 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
-      - name: Install ldid
-        run: brew install ldid
-
       - name: Build unsigned arm64e app
         run: |
           set -euo pipefail
@@ -50,12 +47,13 @@ jobs:
           echo "Bundled profile files:"
           echo "${HIT:-<none>}"
           plutil -replace UIFileSharingEnabled -bool YES "$APP_PATH/Info.plist"
-          ldid -SConfig/lara.entitlements "$APP_PATH/lara"
           if [ -d "$APP_PATH/Frameworks" ]; then
             for fw in "$APP_PATH/Frameworks"/*.dylib; do
-              [ -e "$fw" ] && ldid -S "$fw"
+              [ -e "$fw" ] && codesign --force --sign - --timestamp=none "$fw"
             done
           fi
+          codesign --force --sign - --timestamp=none --entitlements Config/lara.entitlements "$APP_PATH"
+          codesign -d --entitlements :- "$APP_PATH" 2>&1 | head -80 || true
           rm -rf "$PWD/build/Payload"
           mkdir -p "$PWD/build/Payload"
           cp -R "$APP_PATH" "$PWD/build/Payload/"
