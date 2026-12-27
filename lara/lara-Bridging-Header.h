@@ -22,6 +22,7 @@
 #import "persistence.h"
 #import "ota.h"
 #import "screentime.h"
+#import "anitime_probe.h"
 
 #import <zlib.h>
 
