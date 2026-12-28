@@ -21,7 +21,25 @@ final class IconTintPortModel: ObservableObject {
 
     private var preparedOnce = false
     private var engine: IconTintPortEngine?
+    private var syncTimer: DispatchSourceTimer?
     private let portQueue = DispatchQueue(label: "icontint.port.queue", qos: .userInitiated)
+
+    private func startSyncTimer() {
+        stopSyncTimer()
+        let timer = DispatchSource.makeTimerSource(queue: portQueue)
+        timer.schedule(deadline: .now() + 0.4, repeating: 0.6)
+        timer.setEventHandler { [weak self] in
+            guard let self, let eng = self.engine, eng.applied else { return }
+            eng.syncVisibleIcons()
+        }
+        timer.resume()
+        syncTimer = timer
+    }
+
+    private func stopSyncTimer() {
+        syncTimer?.cancel()
+        syncTimer = nil
+    }
 
     private static func sysctlString(_ name: String) -> String {
         var size: size_t = 0
@@ -156,7 +174,8 @@ final class IconTintPortModel: ObservableObject {
                 self.busyText = ""
                 if msg.isEmpty {
                     self.applied = true
-                    self.status = "Цвет применён нативно через SBHIconImageStyleConfiguration."
+                    self.status = "Цвет применён нативно через per-icon override (iOS 27)."
+                    self.startSyncTimer()
                 } else {
                     self.status = "Ошибка применения: \(msg)"
                     self.presentAlert(title: "Не удалось применить цвет", message: msg)
@@ -167,6 +186,7 @@ final class IconTintPortModel: ObservableObject {
 
     func restore() {
         guard isStarted, !busy else { return }
+        stopSyncTimer()
         busy = true
         busyText = "Возвращаю исходный стиль иконок..."
         portQueue.async { [weak self] in
@@ -190,6 +210,7 @@ final class IconTintPortModel: ObservableObject {
 
     func stop() {
         guard isStarted, !busy else { return }
+        stopSyncTimer()
         busy = true
         busyText = "Остановка IconTint..."
         portQueue.async { [weak self] in
@@ -308,7 +329,7 @@ struct IconTintPortView: View {
                 } header: {
                     Text("2. IconTint (нативный tint)")
                 } footer: {
-                    Text("Использует нативные классы iOS 27: SBHIconImageStyleConfiguration.styleConfigurationWithTintColor: + SBHIconManager _updateIconStyleConfiguration:oldStyleConfiguration:. Start → выбери цвет → Apply. Restore/Stop возвращают исходный стиль.")
+                    Text("Использует нативные классы iOS 27: SBHIconImageAppearance.tintedLightAppearanceWithTintColor: + SBHIconImageStyleConfiguration.styleConfigurationWithIconImageAppearance: и per-icon override на SBIconView/SBIconImageView (без изменения глобального стиля SpringBoard). Start → выбери цвет → Apply. Restore/Stop возвращают исходный вид.")
                 }
 
                 Section("Lara Log (last 160 lines)") {
