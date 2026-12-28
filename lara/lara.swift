@@ -5,14 +5,14 @@ var weonadebugbuild_pjbweouttahereexclamationmark: Bool = false
 var gAutorunMode: Bool = false
 
 @main
-struct GravitationPortApp: App {
+struct IconTintProbeApp: App {
     init() {
         globallogger.capture()
     }
 
     var body: some Scene {
         WindowGroup {
-            GravitationPortView()
+            IconTintProbeView()
         }
     }
 }
