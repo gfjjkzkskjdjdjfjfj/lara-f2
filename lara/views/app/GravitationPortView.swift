@@ -35,6 +35,7 @@ final class GravitationPortModel: ObservableObject {
     private var restoreGeneration = 0
     private var lastErrorText = ""
     private var appIsActive = true
+    private var lastPageSyncTime: TimeInterval = 0
 
     private static func sysctlString(_ name: String) -> String {
         var size: size_t = 0
@@ -128,6 +129,7 @@ final class GravitationPortModel: ObservableObject {
         lastGravitySentX = 999.0
         lastGravitySentY = 999.0
         lastErrorText = ""
+        lastPageSyncTime = startedAt
 
         portQueue.async { [weak self] in
             guard let self else { return }
@@ -207,7 +209,19 @@ final class GravitationPortModel: ObservableObject {
 
         if eng.active && !eng.restoring {
             let gx = Double(g.x), gy = Double(g.y)
-            if fabs(gx - lastGravitySentX) > 0.01 || fabs(gy - lastGravitySentY) > 0.01 {
+            if now - lastPageSyncTime > 0.35 {
+                lastPageSyncTime = now
+                if let err = eng.syncActivePage(withGravityX: gx, gravityY: gy) {
+                    let msg = err.isEmpty ? "unknown error" : err
+                    self.mgr.logmsg("[gravitation-port] page sync error: \(msg)")
+                    DispatchQueue.main.async {
+                        self.status = "Страница: \(msg)"
+                        self.gravityActive = eng.active
+                    }
+                }
+            }
+            if eng.active && !eng.restoring &&
+                (fabs(gx - lastGravitySentX) > 0.01 || fabs(gy - lastGravitySentY) > 0.01) {
                 lastGravitySentX = gx
                 lastGravitySentY = gy
                 eng.updateGravityX(gx, gravityY: gy)
@@ -219,19 +233,30 @@ final class GravitationPortModel: ObservableObject {
         if eng.restoring {
             return
         }
-        if let reason = eng.checkContext(strict: strict) {
-            let msg = reason.isEmpty ? "Context changed" : reason
-            if msg != lastErrorText {
+        if eng.active {
+            // Follow page changes even if the shake arrives before the timer sync.
+            if let err = eng.syncActivePage(withGravityX: gx, gravityY: gy) {
+                let msg = err.isEmpty ? "unknown error" : err
+                self.mgr.logmsg("[gravitation-port] page sync error: \(msg)")
                 lastErrorText = msg
-                print("[gravitation-port] toggle blocked: \(msg)")
-                self.mgr.logmsg("[gravitation-port] toggle blocked: \(msg)")
                 DispatchQueue.main.async {
                     self.status = "Пропущено: \(msg)"
+                    self.gravityActive = eng.active
                 }
+                return
             }
-            return
-        }
-        if eng.active {
+            if let reason = eng.checkContext(strict: strict) {
+                let msg = reason.isEmpty ? "Context changed" : reason
+                if msg != lastErrorText {
+                    lastErrorText = msg
+                    print("[gravitation-port] toggle blocked: \(msg)")
+                    self.mgr.logmsg("[gravitation-port] toggle blocked: \(msg)")
+                    DispatchQueue.main.async {
+                        self.status = "Пропущено: \(msg)"
+                    }
+                }
+                return
+            }
             restoreGeneration += 1
             let gen = restoreGeneration
             if let err = eng.beginRestore() {
